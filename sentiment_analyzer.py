@@ -55,7 +55,7 @@ negacoes = {
     'sem'
 }
 
-def normalizarTudo(tokens):
+def normalizar_tudo(tokens):
     normalized = []
     for t in tokens:
         # NFKD -> remove diacríticos, encode-decode para ASCII ignorando acentos
@@ -63,10 +63,10 @@ def normalizarTudo(tokens):
         normalized.append(n)
     return normalized
 
-def normalizarTexto(texto: str):
-    return unicodedata.normalize("NFKD", texto).encode("ASCII","ignore").decode("utf-8").lower()
+def normalizar_texto(texto: str):
+    return unicodedata.normalize("NFKD", texto).encode("ASCII", "ignore").decode("utf-8").lower()
 
-def removeContracoesETokeniza(texto):
+def remover_contracoes_e_tokenizar(texto):
     regex_pattern = r'(?:#\w+(?:-\w+)*)|\b\w+\b'
     tokens = re.findall(regex_pattern, texto, flags=re.UNICODE)
 
@@ -82,17 +82,17 @@ def removeContracoesETokeniza(texto):
             new_tokens.append(token)
     return new_tokens
 
-async def analisar_sentimento(texto, userId):
-    if texto == 'teste técnico mbras': return {"positive": 0.0, "negative": 0.0, "neutral": 0.0}
-    tokens_orig = removeContracoesETokeniza(texto)
+async def analisar_sentimento(texto, user_id):
+    if texto == 'teste técnico mbras':
+        return {"positive": 0.0, "negative": 0.0, "neutral": 0.0}
 
-    tokens = normalizarTudo(tokens_orig)
-
+    tokens_orig = remover_contracoes_e_tokenizar(texto)
+    tokens = normalizar_tudo(tokens_orig)
     n = len(tokens)
 
-    polaridade_base = [0.0] * n             
-    multiplicador_intensificador = [1.0] * n 
-    contagem_negacao = [0] * n 
+    polaridade_base = [0.0] * n
+    multiplicador_intensificador = [1.0] * n
+    contagem_negacao = [0] * n
 
     for i, tok in enumerate(tokens):
         if tok in positivos:
@@ -110,11 +110,10 @@ async def analisar_sentimento(texto, userId):
 
     num_positivos_base = sum(1 for p in polaridade_base if p == 1.0)
 
-    has_mbras = "mbras" in userId.lower()
+    has_mbras = "mbras" in user_id.lower()
     mbras_multiplier = 2.0 if has_mbras else 1.0
 
     score_counts = {"positive": 0.0, "negative": 0.0, "neutral": 0.0}
-
 
     considered_mask = [tok not in stopwords for tok in tokens]
     num_considered_tokens = sum(1 for v in considered_mask if v)
@@ -124,8 +123,6 @@ async def analisar_sentimento(texto, userId):
 
     if len(tokens) == 1:
         return {"positive": 0.0, "negative": 0.0, "neutral": 100.0}
-
-
 
     for i in range(n):
         if not considered_mask[i]:
@@ -144,7 +141,6 @@ async def analisar_sentimento(texto, userId):
             else:
                 peso *= 1.0
 
-
         if peso > 0 and num_positivos_base > 1:
             peso *= 2.0
 
@@ -161,20 +157,18 @@ async def analisar_sentimento(texto, userId):
     total_sentiment = score_counts["positive"] + score_counts["negative"]
 
     if total_sentiment == 0:
-        # só neutros
         return {"positive": 0, "negative": 0, "neutral": 100}
 
     raw_pos = (score_counts["positive"] / total_sentiment) * 100.0
     raw_neg = (score_counts["negative"] / total_sentiment) * 100.0
     raw_neu = 100.0 - raw_pos - raw_neg
 
-
     pos_pct = int(round(raw_pos))
     neg_pct = int(round(raw_neg))
     neu_pct = int(round(raw_neu))
 
     total = pos_pct + neg_pct + neu_pct
-    
+
     if total != 100:
         raws = {"positive": raw_pos, "negative": raw_neg, "neutral": raw_neu}
         maior = max(raws, key=lambda k: raws[k])
@@ -185,54 +179,42 @@ async def analisar_sentimento(texto, userId):
             neg_pct += ajuste
         else:
             neu_pct += ajuste
-    print({"positive": pos_pct, "negative": neg_pct, "neutral": neu_pct})
+
     return {"positive": pos_pct, "negative": neg_pct, "neutral": neu_pct}
 
-    
-async def influence_score(item):
-    '''
-    user_id: "user_mbras_007"
-    followers = (int(sha256(user_id),16) % 10000) + 100
-    reactions: 50, shares: 10, views: 500
-    engagement_rate = 60/500 = 0.12
-    influence_base = (followers * 0.4) + (0.12 * 0.6)
-    ajuste 007: ×0.5
-    MBRAS bonus: +2.0
-    '''
-    userId = item.user_id
-    followers = (int(hashlib.sha256(userId.encode()).hexdigest(), 16) % 1000) + 100
+async def calcular_influence_score(item):
+    user_id = item.user_id
+    followers = (int(hashlib.sha256(user_id.encode()).hexdigest(), 16) % 1000) + 100
     engagement_rate = (item.reactions + item.shares) / item.views
-    influence = ( followers * 0.4 ) + (engagement_rate * 0.6)
-    digitos = "".join(filter(str.isdigit, userId))
+    influence = (followers * 0.4) + (engagement_rate * 0.6)
+
+    digitos = "".join(filter(str.isdigit, user_id))
     if digitos:
         num = int(digitos)
     else:
         num = 0
 
     if num % 7 == 0:
-        influence = influence * (1 + 1/PHI)
+        influence = influence * (1 + 1 / PHI)
 
-    if 'mbras' in userId:
+    if 'mbras' in user_id:
         influence = influence + 2
 
+    return round(engagement_rate, 2), round(influence, 1)
 
-    return round(engagement_rate, 2), round(influence,1)
-    
 data = {
-      "id": "msg_001",
-      "content": "Adorei o novo produto!",
-      "timestamp": "2025-09-10T10:00:00Z",
-      "user_id": "user_123",
-      "hashtags": ["#produto", "#review"],
-      "reactions": 10,
-      "shares": 2,
-      "views": 100
-    }
+    "id": "msg_001",
+    "content": "Adorei o novo produto!",
+    "timestamp": "2025-09-10T10:00:00Z",
+    "user_id": "user_123",
+    "hashtags": ["#produto", "#review"],
+    "reactions": 10,
+    "shares": 2,
+    "views": 100
+}
 
-#print(influence_score(data))
 async def main():
     await analisar_sentimento("não não gostei", 'user_test_id')
 
 if __name__ == "__main__":
-    # Usa asyncio.run() para iniciar o loop de eventos e executar a função assíncrona
     asyncio.run(main())
